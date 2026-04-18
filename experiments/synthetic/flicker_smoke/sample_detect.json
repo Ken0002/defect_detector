@@ -1,0 +1,61 @@
+{
+  "input_video": "sample_injected.mp4",
+  "fps": 30.0,
+  "width": 320,
+  "height": 180,
+  "num_detections": 4,
+  "detections": [
+    {
+      "frame_idx": 23,
+      "time_sec": 0.7667,
+      "defect_type": "flicker",
+      "score": 40.0582,
+      "confidence": 0.9997,
+      "bbox": [
+        61,
+        88,
+        33,
+        26
+      ]
+    },
+    {
+      "frame_idx": 141,
+      "time_sec": 4.7,
+      "defect_type": "flicker",
+      "score": 55.8159,
+      "confidence": 1.0,
+      "bbox": [
+        127,
+        146,
+        13,
+        16
+      ]
+    },
+    {
+      "frame_idx": 169,
+      "time_sec": 5.6333,
+      "defect_type": "flicker",
+      "score": 16.6506,
+      "confidence": 0.9642,
+      "bbox": [
+        113,
+        147,
+        27,
+        15
+      ]
+    },
+    {
+      "frame_idx": 170,
+      "time_sec": 5.6667,
+      "defect_type": "flicker",
+      "score": 16.0119,
+      "confidence": 0.9593,
+      "bbox": [
+        113,
+        147,
+        28,
+        15
+      ]
+    }
+  ]
+}

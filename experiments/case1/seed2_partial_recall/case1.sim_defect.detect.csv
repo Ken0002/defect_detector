@@ -1,0 +1,3 @@
+frame_idx,time_sec,defect_type,score,confidence,bbox
+10,0.4163,noise,118.6693,1.0,"[1012, 748, 36, 16]"
+195,8.1186,flicker,38.3928,0.9995,

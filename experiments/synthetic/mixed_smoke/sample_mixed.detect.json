@@ -1,0 +1,113 @@
+{
+  "input_video": "sample_mixed.mp4",
+  "fps": 30.0,
+  "width": 320,
+  "height": 180,
+  "num_detections": 8,
+  "detections": [
+    {
+      "frame_idx": 7,
+      "time_sec": 0.2333,
+      "defect_type": "noise",
+      "score": 208.1332,
+      "confidence": 1.0,
+      "bbox": [
+        27,
+        85,
+        34,
+        20
+      ]
+    },
+    {
+      "frame_idx": 46,
+      "time_sec": 1.5333,
+      "defect_type": "noise",
+      "score": 246.7923,
+      "confidence": 1.0,
+      "bbox": [
+        79,
+        51,
+        4,
+        19
+      ]
+    },
+    {
+      "frame_idx": 47,
+      "time_sec": 1.5667,
+      "defect_type": "noise",
+      "score": 283.0246,
+      "confidence": 1.0,
+      "bbox": [
+        127,
+        147,
+        13,
+        15
+      ]
+    },
+    {
+      "frame_idx": 94,
+      "time_sec": 3.1333,
+      "defect_type": "bad_region",
+      "score": 26.0992,
+      "confidence": 0.9946,
+      "bbox": [
+        152,
+        61,
+        60,
+        35
+      ]
+    },
+    {
+      "frame_idx": 125,
+      "time_sec": 4.1667,
+      "defect_type": "noise",
+      "score": 127.9464,
+      "confidence": 1.0,
+      "bbox": [
+        185,
+        64,
+        38,
+        22
+      ]
+    },
+    {
+      "frame_idx": 126,
+      "time_sec": 4.2,
+      "defect_type": "noise",
+      "score": 148.699,
+      "confidence": 1.0,
+      "bbox": [
+        198,
+        87,
+        34,
+        28
+      ]
+    },
+    {
+      "frame_idx": 134,
+      "time_sec": 4.4667,
+      "defect_type": "flicker",
+      "score": 12.995,
+      "confidence": 0.9257,
+      "bbox": [
+        197,
+        89,
+        33,
+        28
+      ]
+    },
+    {
+      "frame_idx": 157,
+      "time_sec": 5.2333,
+      "defect_type": "noise",
+      "score": 289.1319,
+      "confidence": 1.0,
+      "bbox": [
+        233,
+        105,
+        32,
+        10
+      ]
+    }
+  ]
+}

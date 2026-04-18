@@ -1,0 +1,128 @@
+{
+  "input_video": "sample_clean.mp4",
+  "output_video": "sample_mixed.mp4",
+  "fps": 30.0,
+  "width": 320,
+  "height": 180,
+  "frame_count": 180,
+  "seed": 2,
+  "requested_defect_ratio": 0.05,
+  "effective_defect_ratio": 0.05,
+  "affected_frame_count": 9,
+  "events": [
+    {
+      "event_id": 4,
+      "defect_type": "noise",
+      "start_frame": 7,
+      "end_frame": 7,
+      "length": 1,
+      "start_time_sec": 0.2333,
+      "end_time_sec": 0.2333,
+      "params": {
+        "sigma": 13.111,
+        "speckle_prob": 0.001359
+      }
+    },
+    {
+      "event_id": 1,
+      "defect_type": "noise",
+      "start_frame": 46,
+      "end_frame": 47,
+      "length": 2,
+      "start_time_sec": 1.5333,
+      "end_time_sec": 1.5667,
+      "params": {
+        "sigma": 16.142,
+        "speckle_prob": 0.000319
+      }
+    },
+    {
+      "event_id": 7,
+      "defect_type": "bad_region",
+      "start_frame": 94,
+      "end_frame": 94,
+      "length": 1,
+      "start_time_sec": 3.1333,
+      "end_time_sec": 3.1333,
+      "params": {
+        "x_frac": 0.4924,
+        "y_frac": 0.3402,
+        "w_frac": 0.1723,
+        "h_frac": 0.195,
+        "mode": "blank"
+      },
+      "region": [
+        157,
+        61,
+        55,
+        35
+      ]
+    },
+    {
+      "event_id": 2,
+      "defect_type": "bad_region",
+      "start_frame": 108,
+      "end_frame": 108,
+      "length": 1,
+      "start_time_sec": 3.6,
+      "end_time_sec": 3.6,
+      "params": {
+        "x_frac": 0.2003,
+        "y_frac": 0.1153,
+        "w_frac": 0.1385,
+        "h_frac": 0.2052,
+        "mode": "freeze"
+      },
+      "region": [
+        64,
+        20,
+        44,
+        36
+      ]
+    },
+    {
+      "event_id": 6,
+      "defect_type": "noise",
+      "start_frame": 125,
+      "end_frame": 126,
+      "length": 2,
+      "start_time_sec": 4.1667,
+      "end_time_sec": 4.2,
+      "params": {
+        "sigma": 10.019,
+        "speckle_prob": 0.00135
+      }
+    },
+    {
+      "event_id": 3,
+      "defect_type": "flicker",
+      "start_frame": 134,
+      "end_frame": 134,
+      "length": 1,
+      "start_time_sec": 4.4667,
+      "end_time_sec": 4.4667,
+      "params": {
+        "gain": 0.9899,
+        "bias": 2.664,
+        "channel_jitter": [
+          1.028,
+          1.011,
+          0.9935
+        ]
+      }
+    },
+    {
+      "event_id": 5,
+      "defect_type": "noise",
+      "start_frame": 157,
+      "end_frame": 157,
+      "length": 1,
+      "start_time_sec": 5.2333,
+      "end_time_sec": 5.2333,
+      "params": {
+        "sigma": 17.242,
+        "speckle_prob": 0.000812
+      }
+    }
+  ]
+}

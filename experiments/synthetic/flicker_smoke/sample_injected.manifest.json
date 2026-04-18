@@ -1,0 +1,68 @@
+{
+  "input_video": "sample_clean.mp4",
+  "output_video": "sample_injected.mp4",
+  "fps": 30.0,
+  "width": 320,
+  "height": 180,
+  "frame_count": 180,
+  "seed": 11,
+  "requested_defect_ratio": 0.02,
+  "effective_defect_ratio": 0.022222,
+  "affected_frame_count": 4,
+  "events": [
+    {
+      "event_id": 1,
+      "defect_type": "flicker",
+      "start_frame": 23,
+      "end_frame": 23,
+      "length": 1,
+      "start_time_sec": 0.7667,
+      "end_time_sec": 0.7667,
+      "params": {
+        "gain": 1.0364,
+        "bias": -9.426,
+        "channel_jitter": [
+          0.9789,
+          1.0257,
+          0.9742
+        ]
+      }
+    },
+    {
+      "event_id": 3,
+      "defect_type": "flicker",
+      "start_frame": 141,
+      "end_frame": 141,
+      "length": 1,
+      "start_time_sec": 4.7,
+      "end_time_sec": 4.7,
+      "params": {
+        "gain": 1.0132,
+        "bias": 6.335,
+        "channel_jitter": [
+          1.0029,
+          1.0289,
+          0.9823
+        ]
+      }
+    },
+    {
+      "event_id": 2,
+      "defect_type": "flicker",
+      "start_frame": 169,
+      "end_frame": 170,
+      "length": 2,
+      "start_time_sec": 5.6333,
+      "end_time_sec": 5.6667,
+      "params": {
+        "gain": 0.9759,
+        "bias": 0.228,
+        "channel_jitter": [
+          1.0098,
+          0.9865,
+          0.9783
+        ]
+      }
+    }
+  ]
+}
