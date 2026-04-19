@@ -1,16 +1,14 @@
 #!/usr/bin/env python3
 """
 Inject sparse TV-like transient defects into a video.
-
-The script keeps the affected-frame ratio low by default (1%) and never allows
-more than 10% of the full sequence to be modified.
 """
 
 from __future__ import annotations
 
 import argparse
 import json
-from dataclasses import dataclass
+from collections import deque
+from dataclasses import asdict, dataclass
 from pathlib import Path
 
 import cv2
@@ -32,8 +30,13 @@ class DefectEvent:
     def end_frame(self) -> int:
         return self.start_frame + self.length - 1
 
-    def contains(self, frame_idx: int) -> bool:
-        return self.start_frame <= frame_idx <= self.end_frame
+
+@dataclass
+class VideoInfo:
+    fps: float
+    width: int
+    height: int
+    frame_count: int
 
 
 def parse_args() -> argparse.Namespace:
@@ -82,28 +85,36 @@ def parse_args() -> argparse.Namespace:
         default="mp4v",
         help="FourCC codec used by OpenCV VideoWriter. Default: mp4v",
     )
+    ap.add_argument(
+        "--freeze-lookback",
+        type=int,
+        default=3,
+        help="How many clean frames back a freeze block should reuse. Default: 3",
+    )
     return ap.parse_args()
 
 
-def get_video_info(path: str) -> tuple[float, int, int, int]:
+def get_video_info(path: str) -> VideoInfo:
     cap = cv2.VideoCapture(path)
     if not cap.isOpened():
         raise FileNotFoundError(f"Unable to open video: {path}")
 
-    fps = float(cap.get(cv2.CAP_PROP_FPS) or 0.0)
-    width = int(cap.get(cv2.CAP_PROP_FRAME_WIDTH) or 0)
-    height = int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT) or 0)
-    frame_count = int(cap.get(cv2.CAP_PROP_FRAME_COUNT) or 0)
+    info = VideoInfo(
+        fps=float(cap.get(cv2.CAP_PROP_FPS) or 0.0),
+        width=int(cap.get(cv2.CAP_PROP_FRAME_WIDTH) or 0),
+        height=int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT) or 0),
+        frame_count=int(cap.get(cv2.CAP_PROP_FRAME_COUNT) or 0),
+    )
     cap.release()
 
-    if width <= 0 or height <= 0:
+    if info.width <= 0 or info.height <= 0:
         raise RuntimeError("Failed to read video dimensions.")
-    if frame_count <= 0:
+    if info.frame_count <= 0:
         raise RuntimeError(
             "Failed to read frame count. Please re-encode the input video first."
         )
 
-    return fps, width, height, frame_count
+    return info
 
 
 def choose_events(
@@ -113,6 +124,7 @@ def choose_events(
     max_span: int,
     min_gap: int,
     rng: np.random.Generator,
+    frame_activity_scores: np.ndarray | None = None,
 ) -> list[DefectEvent]:
     max_ratio = float(np.clip(max_ratio, 0.0, MAX_DEFECT_RATIO))
     safe_ratio = float(np.clip(target_ratio, 0.0, max_ratio))
@@ -135,19 +147,28 @@ def choose_events(
     while affected < target_frames and attempts < max_attempts:
         attempts += 1
         remaining = target_frames - affected
+        defect_type = str(rng.choice(defect_types, p=defect_probs))
+        params = build_event_params(defect_type, rng)
         span = int(rng.integers(1, max(2, max_span + 1)))
+        if defect_type == "bad_region" and str(params.get("mode")) == "freeze":
+            span = max(span, 2)
         span = min(span, remaining)
         if span <= 0 or span > frame_count:
             continue
 
-        start = int(rng.integers(0, frame_count - span + 1))
-        lo = max(0, start - min_gap)
-        hi = min(frame_count, start + span + min_gap)
-        if occupied[lo:hi].any():
+        start = sample_start_index(
+            frame_count=frame_count,
+            span=span,
+            occupied=occupied,
+            min_gap=min_gap,
+            rng=rng,
+            defect_type=defect_type,
+            params=params,
+            frame_activity_scores=frame_activity_scores,
+        )
+        if start is None:
             continue
 
-        defect_type = str(rng.choice(defect_types, p=defect_probs))
-        params = build_event_params(defect_type, rng)
         events.append(
             DefectEvent(
                 event_id=event_id,
@@ -174,6 +195,82 @@ def choose_events(
         )
 
     return sorted(events, key=lambda e: e.start_frame)
+
+
+def sample_start_index(
+    frame_count: int,
+    span: int,
+    occupied: np.ndarray,
+    min_gap: int,
+    rng: np.random.Generator,
+    defect_type: str,
+    params: dict,
+    frame_activity_scores: np.ndarray | None,
+) -> int | None:
+    valid_starts = []
+    weights = []
+
+    for start in range(0, frame_count - span + 1):
+        lo = max(0, start - min_gap)
+        hi = min(frame_count, start + span + min_gap)
+        if occupied[lo:hi].any():
+            continue
+
+        weight = 1.0
+        if frame_activity_scores is not None:
+            local_activity = float(np.mean(frame_activity_scores[start : start + span]))
+            if defect_type == "bad_region":
+                mode = str(params.get("mode"))
+                if mode == "freeze":
+                    weight = 0.10 + (4.0 * local_activity)
+                elif mode == "pixelate":
+                    weight = 0.20 + (2.5 * local_activity)
+                else:
+                    weight = 0.25 + (2.0 * local_activity)
+            elif defect_type == "flicker":
+                weight = 0.35 + (1.4 * local_activity)
+            else:
+                weight = 0.60 + (0.8 * local_activity)
+
+        valid_starts.append(start)
+        weights.append(max(weight, 1e-6))
+
+    if not valid_starts:
+        return None
+
+    weights_arr = np.asarray(weights, dtype=np.float64)
+    weights_arr /= weights_arr.sum()
+    return int(rng.choice(valid_starts, p=weights_arr))
+
+
+def estimate_frame_activity_scores(path: str, max_side: int = 320) -> np.ndarray:
+    cap = cv2.VideoCapture(path)
+    if not cap.isOpened():
+        raise FileNotFoundError(f"Unable to open video: {path}")
+
+    scores = []
+    prev_gray = None
+    while True:
+        ok, frame = cap.read()
+        if not ok:
+            break
+        if max(frame.shape[:2]) > max_side:
+            scale = max_side / float(max(frame.shape[:2]))
+            size = (int(round(frame.shape[1] * scale)), int(round(frame.shape[0] * scale)))
+            frame = cv2.resize(frame, size, interpolation=cv2.INTER_AREA)
+        gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
+        texture = float(np.mean(np.abs(cv2.Laplacian(gray, cv2.CV_32F)))) / 255.0
+        if prev_gray is None:
+            motion = 0.0
+        else:
+            motion = float(np.mean(cv2.absdiff(gray, prev_gray))) / 255.0
+        scores.append(motion + 0.35 * texture)
+        prev_gray = gray
+
+    cap.release()
+    if not scores:
+        return np.zeros(0, dtype=np.float32)
+    return np.asarray(scores, dtype=np.float32)
 
 
 def build_event_params(defect_type: str, rng: np.random.Generator) -> dict:
@@ -209,8 +306,7 @@ def apply_noise(
     frame: np.ndarray, params: dict, rng: np.random.Generator
 ) -> np.ndarray:
     out = frame.astype(np.float32)
-    noise = rng.normal(0.0, float(params["sigma"]), size=frame.shape).astype(np.float32)
-    out += noise
+    out += rng.normal(0.0, float(params["sigma"]), size=frame.shape).astype(np.float32)
 
     speckle_prob = float(params["speckle_prob"])
     speckle_mask = rng.random(frame.shape[:2]) < speckle_prob
@@ -228,14 +324,83 @@ def apply_flicker(frame: np.ndarray, params: dict) -> np.ndarray:
     return np.clip(out, 0, 255).astype(np.uint8)
 
 
+def region_from_params(params: dict, width: int, height: int) -> tuple[int, int, int, int]:
+    x = int(float(params["x_frac"]) * width)
+    y = int(float(params["y_frac"]) * height)
+    bw = max(16, int(float(params["w_frac"]) * width))
+    bh = max(16, int(float(params["h_frac"]) * height))
+    x = int(np.clip(x, 0, max(0, width - bw)))
+    y = int(np.clip(y, 0, max(0, height - bh)))
+    return x, y, bw, bh
+
+
+def clamp_region(x: int, y: int, bw: int, bh: int, width: int, height: int) -> list[int]:
+    x = int(np.clip(x, 0, max(0, width - bw)))
+    y = int(np.clip(y, 0, max(0, height - bh)))
+    return [x, y, int(bw), int(bh)]
+
+
+def select_activity_aware_region(
+    frame: np.ndarray,
+    reference_frame: np.ndarray | None,
+    params: dict,
+    rng: np.random.Generator,
+) -> tuple[list[int], str]:
+    default_region = list(region_from_params(params, frame.shape[1], frame.shape[0]))
+    if reference_frame is None:
+        return default_region, "param_fallback"
+
+    _, _, bw, bh = default_region
+    gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY).astype(np.float32) / 255.0
+    ref_gray = cv2.cvtColor(reference_frame, cv2.COLOR_BGR2GRAY).astype(np.float32) / 255.0
+    motion = np.abs(gray - ref_gray)
+    texture = np.abs(cv2.Laplacian((gray * 255.0).astype(np.uint8), cv2.CV_32F)) / 255.0
+
+    mode = str(params["mode"])
+    if mode == "freeze":
+        score = 1.45 * motion + 0.55 * texture
+    elif mode == "pixelate":
+        score = 0.95 * motion + 0.85 * texture
+    else:
+        score = 0.85 * motion + 1.00 * texture
+
+    score = cv2.boxFilter(
+        score,
+        ddepth=-1,
+        ksize=(bw, bh),
+        normalize=True,
+        borderType=cv2.BORDER_REFLECT,
+    )
+    margin_x = max(1, bw // 2)
+    margin_y = max(1, bh // 2)
+    valid = score[margin_y : score.shape[0] - margin_y, margin_x : score.shape[1] - margin_x]
+    if valid.size == 0 or float(valid.max()) < 0.0025:
+        return default_region, "param_fallback"
+
+    flat = valid.reshape(-1)
+    top_k = min(24, flat.size)
+    candidate_indices = np.argpartition(flat, -top_k)[-top_k:]
+    weights = np.maximum(flat[candidate_indices].astype(np.float64), 1e-9)
+    weights /= weights.sum()
+    choice = int(rng.choice(candidate_indices, p=weights))
+    cy, cx = np.unravel_index(choice, valid.shape)
+    cx += margin_x
+    cy += margin_y
+    region = clamp_region(cx - bw // 2, cy - bh // 2, bw, bh, frame.shape[1], frame.shape[0])
+    return region, "activity_aware"
+
+
 def apply_bad_region(
     frame: np.ndarray,
     params: dict,
     reference_frame: np.ndarray | None,
     rng: np.random.Generator,
+    region: list[int] | None = None,
 ) -> tuple[np.ndarray, list[int]]:
-    x, y, bw, bh = region_from_params(params, frame.shape[1], frame.shape[0])
-
+    if region is None:
+        x, y, bw, bh = region_from_params(params, frame.shape[1], frame.shape[0])
+    else:
+        x, y, bw, bh = region
     out = frame.copy()
     roi = out[y : y + bh, x : x + bw]
     mode = str(params["mode"])
@@ -258,14 +423,27 @@ def apply_bad_region(
     return out, [int(x), int(y), int(bw), int(bh)]
 
 
-def region_from_params(params: dict, width: int, height: int) -> tuple[int, int, int, int]:
-    x = int(float(params["x_frac"]) * width)
-    y = int(float(params["y_frac"]) * height)
-    bw = max(16, int(float(params["w_frac"]) * width))
-    bh = max(16, int(float(params["h_frac"]) * height))
-    x = int(np.clip(x, 0, max(0, width - bw)))
-    y = int(np.clip(y, 0, max(0, height - bh)))
-    return x, y, bw, bh
+def apply_defect_to_frame(
+    frame: np.ndarray,
+    event: DefectEvent,
+    rng: np.random.Generator,
+    reference_frame: np.ndarray | None = None,
+    region: list[int] | None = None,
+) -> tuple[np.ndarray, list[int] | None]:
+    if event.defect_type == "noise":
+        return apply_noise(frame, event.params, rng), None
+    if event.defect_type == "flicker":
+        return apply_flicker(frame, event.params), None
+    if event.defect_type == "bad_region":
+        out, region = apply_bad_region(
+            frame,
+            event.params,
+            reference_frame,
+            rng,
+            region=region,
+        )
+        return out, region
+    raise ValueError(f"Unsupported defect type: {event.defect_type}")
 
 
 def ensure_writer(
@@ -280,44 +458,56 @@ def ensure_writer(
     return writer
 
 
-def main() -> None:
-    args = parse_args()
+def inject_video(
+    input_path: str,
+    output_path: str | None = None,
+    manifest_path: str | None = None,
+    defect_ratio: float = 0.01,
+    max_defect_ratio: float = MAX_DEFECT_RATIO,
+    max_span: int = 2,
+    min_gap: int = 6,
+    seed: int = 7,
+    codec: str = "mp4v",
+    freeze_lookback: int = 3,
+) -> dict:
+    src_path = Path(input_path)
+    if not src_path.exists():
+        raise FileNotFoundError(f"Input video does not exist: {src_path}")
 
-    input_path = Path(args.input)
-    if not input_path.exists():
-        raise FileNotFoundError(f"Input video does not exist: {input_path}")
-
-    output_path = Path(args.output) if args.output else input_path.with_name(
-        f"{input_path.stem}.defected.mp4"
+    output = Path(output_path) if output_path else src_path.with_name(
+        f"{src_path.stem}.defected.mp4"
     )
-    manifest_path = Path(args.manifest) if args.manifest else output_path.with_suffix(
-        ".manifest.json"
-    )
+    manifest = Path(manifest_path) if manifest_path else output.with_suffix(".manifest.json")
 
-    fps, width, height, frame_count = get_video_info(str(input_path))
-    rng = np.random.default_rng(args.seed)
+    info = get_video_info(str(src_path))
+    rng = np.random.default_rng(seed)
+    frame_activity_scores = estimate_frame_activity_scores(str(src_path))
     events = choose_events(
-        frame_count=frame_count,
-        target_ratio=args.defect_ratio,
-        max_ratio=args.max_defect_ratio,
-        max_span=max(1, args.max_span),
-        min_gap=max(0, args.min_gap),
+        frame_count=info.frame_count,
+        target_ratio=defect_ratio,
+        max_ratio=max_defect_ratio,
+        max_span=max(1, max_span),
+        min_gap=max(0, min_gap),
         rng=rng,
+        frame_activity_scores=frame_activity_scores,
     )
     frame_to_event: dict[int, DefectEvent] = {}
     for event in events:
         for frame_idx in range(event.start_frame, event.start_frame + event.length):
             frame_to_event[frame_idx] = event
 
-    cap = cv2.VideoCapture(str(input_path))
+    cap = cv2.VideoCapture(str(src_path))
     if not cap.isOpened():
-        raise FileNotFoundError(f"Unable to open video: {input_path}")
-    writer = ensure_writer(str(output_path), args.codec, fps, width, height)
+        raise FileNotFoundError(f"Unable to open video: {src_path}")
+    writer = ensure_writer(str(output), codec, info.fps, info.width, info.height)
 
     frame_idx = 0
     affected_frames = 0
     last_clean_frame: np.ndarray | None = None
+    clean_history: deque[np.ndarray] = deque(maxlen=max(1, freeze_lookback))
     manifest_events = []
+    resolved_regions: dict[int, list[int]] = {}
+    region_selection: dict[int, str] = {}
 
     while True:
         ok, frame = cap.read()
@@ -329,34 +519,52 @@ def main() -> None:
         region = None
         if event is not None:
             affected_frames += 1
-            if event.defect_type == "noise":
-                output_frame = apply_noise(frame, event.params, rng)
-            elif event.defect_type == "flicker":
-                output_frame = apply_flicker(frame, event.params)
-            elif event.defect_type == "bad_region":
-                output_frame, region = apply_bad_region(
-                    frame, event.params, last_clean_frame, rng
-                )
-            else:
-                raise ValueError(f"Unsupported defect type: {event.defect_type}")
+            reference_frame = last_clean_frame
+            if event.defect_type == "bad_region" and str(event.params.get("mode")) == "freeze":
+                if clean_history:
+                    reference_frame = clean_history[0]
+            if event.defect_type == "bad_region":
+                if event.event_id not in resolved_regions:
+                    resolved_regions[event.event_id], region_selection[event.event_id] = (
+                        select_activity_aware_region(
+                            frame=frame,
+                            reference_frame=reference_frame,
+                            params=event.params,
+                            rng=rng,
+                        )
+                    )
+                region = resolved_regions[event.event_id]
+            output_frame, region = apply_defect_to_frame(
+                frame=frame,
+                event=event,
+                rng=rng,
+                reference_frame=reference_frame,
+                region=region,
+            )
         else:
             last_clean_frame = frame.copy()
+            clean_history.append(frame.copy())
 
         writer.write(output_frame)
 
         if event is not None and frame_idx == event.start_frame:
-            record = {
-                "event_id": event.event_id,
-                "defect_type": event.defect_type,
-                "start_frame": event.start_frame,
-                "end_frame": event.end_frame,
-                "length": event.length,
-                "start_time_sec": round(event.start_frame / fps, 4) if fps > 0 else None,
-                "end_time_sec": round(event.end_frame / fps, 4) if fps > 0 else None,
-                "params": event.params,
-            }
+            record = asdict(event)
+            record["end_frame"] = event.end_frame
+            record["start_time_sec"] = (
+                round(event.start_frame / info.fps, 4) if info.fps > 0 else None
+            )
+            record["end_time_sec"] = (
+                round(event.end_frame / info.fps, 4) if info.fps > 0 else None
+            )
             if event.defect_type == "bad_region":
-                record["region"] = region or list(region_from_params(event.params, width, height))
+                record["region"] = region or resolved_regions.get(event.event_id) or list(
+                    region_from_params(event.params, info.width, info.height)
+                )
+                record["region_selection"] = region_selection.get(
+                    event.event_id, "param_fallback"
+                )
+                if str(event.params.get("mode")) == "freeze":
+                    record["freeze_lookback"] = max(1, freeze_lookback)
             manifest_events.append(record)
 
         frame_idx += 1
@@ -364,27 +572,43 @@ def main() -> None:
     cap.release()
     writer.release()
 
-    manifest = {
-        "input_video": str(input_path),
-        "output_video": str(output_path),
-        "fps": fps,
-        "width": width,
-        "height": height,
-        "frame_count": frame_count,
-        "seed": args.seed,
-        "requested_defect_ratio": args.defect_ratio,
-        "effective_defect_ratio": round(affected_frames / max(1, frame_count), 6),
+    summary = {
+        "input_video": str(src_path),
+        "output_video": str(output),
+        "fps": info.fps,
+        "width": info.width,
+        "height": info.height,
+        "frame_count": info.frame_count,
+        "seed": seed,
+        "requested_defect_ratio": defect_ratio,
+        "effective_defect_ratio": round(affected_frames / max(1, info.frame_count), 6),
         "affected_frame_count": affected_frames,
         "events": manifest_events,
     }
-    manifest_path.write_text(json.dumps(manifest, indent=2), encoding="utf-8")
+    manifest.write_text(json.dumps(summary, indent=2), encoding="utf-8")
+    return summary
 
-    print(f"Input video: {input_path}")
-    print(f"Output video: {output_path}")
-    print(f"Manifest: {manifest_path}")
+
+def main() -> None:
+    args = parse_args()
+    summary = inject_video(
+        input_path=args.input,
+        output_path=args.output,
+        manifest_path=args.manifest,
+        defect_ratio=args.defect_ratio,
+        max_defect_ratio=args.max_defect_ratio,
+        max_span=args.max_span,
+        min_gap=args.min_gap,
+        seed=args.seed,
+        codec=args.codec,
+        freeze_lookback=args.freeze_lookback,
+    )
+    print(f"Input video: {summary['input_video']}")
+    print(f"Output video: {summary['output_video']}")
+    print(f"Manifest: {Path(args.manifest) if args.manifest else Path(summary['output_video']).with_suffix('.manifest.json')}")
     print(
-        f"Affected frames: {affected_frames}/{frame_count} "
-        f"({affected_frames / max(1, frame_count):.2%})"
+        f"Affected frames: {summary['affected_frame_count']}/{summary['frame_count']} "
+        f"({summary['effective_defect_ratio']:.2%})"
     )
 
 
