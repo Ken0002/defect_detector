@@ -1,0 +1,53 @@
+{
+  "input_video": "inputs/case1/case1.mp4",
+  "output_video": "experiments/case1/quick_start/injected.mp4",
+  "fps": 24.018792100869366,
+  "width": 1920,
+  "height": 1080,
+  "frame_count": 261,
+  "seed": 3,
+  "requested_defect_ratio": 0.02,
+  "effective_defect_ratio": 0.019157,
+  "affected_frame_count": 5,
+  "events": [
+    {
+      "event_id": 1,
+      "start_frame": 24,
+      "length": 2,
+      "defect_type": "noise",
+      "params": {
+        "sigma": 10.368,
+        "speckle_prob": 0.001242
+      },
+      "end_frame": 25,
+      "start_time_sec": 0.9992,
+      "end_time_sec": 1.0409
+    },
+    {
+      "event_id": 3,
+      "start_frame": 150,
+      "length": 1,
+      "defect_type": "noise",
+      "params": {
+        "sigma": 11.912,
+        "speckle_prob": 0.000872
+      },
+      "end_frame": 150,
+      "start_time_sec": 6.2451,
+      "end_time_sec": 6.2451
+    },
+    {
+      "event_id": 2,
+      "start_frame": 194,
+      "length": 2,
+      "defect_type": "noise",
+      "params": {
+        "sigma": 12.791,
+        "speckle_prob": 0.000408
+      },
+      "end_frame": 195,
+      "start_time_sec": 8.077,
+      "end_time_sec": 8.1186
+    }
+  ]
+}

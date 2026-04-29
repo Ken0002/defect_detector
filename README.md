@@ -44,10 +44,8 @@
 │       └── sample_clean.mp4
 └── experiments/
     ├── case1/
-    │   ├── batch_eval_v2/
     │   ├── clean_baseline/
-    │   ├── seed2_partial_recall/
-    │   └── seed3_full_recall/
+    │   └── quick_start/
     └── synthetic/
         ├── flicker_smoke/
         └── mixed_smoke/
@@ -232,211 +230,137 @@ detector 現在的 annotated output 會用紅框直接把異常區域標出來�
 - 它需要 reference image。
 - 目前不是 no-reference video pipeline 的主流程，但保留做單幀分析用。
 
-## 實驗結果總覽
-
-## A. 目前最重要的基準
-
-### `experiments/case1/batch_eval_v2/`
-
-這是目前應該優先參考的實驗資料夾。
-
-用途：
-
-- 用改良後的 injector + detector，在 `case1.mp4` 上跑 8 個 seed 的批次評估。
-
-關鍵檔案：
-
-- [summary.json](experiments/case1/batch_eval_v2/summary.json)
-- [summary.csv](experiments/case1/batch_eval_v2/summary.csv)
-- [clean.detect.json](experiments/case1/batch_eval_v2/clean_baseline/clean.detect.json)
-
-設定：
-
-- seeds: `1 ~ 8`
-- defect ratio: `0.02`
-- freeze lookback: `8`
-- detector threshold: `4.5`
-
-結果：
-
-- clean baseline false positive: `0`
-- frame recall exact: mean `0.6000`, min `0.4000`, max `1.0000`
-- frame recall tol1: mean `0.6250`, min `0.4000`, max `1.0000`
-- frame precision exact: mean `0.8354`
-- event recall full tol1: mean `0.5938`, min `0.3333`, max `1.0000`
-- type accuracy exact: mean `0.6375`
-- bad_region subtype accuracy exact: `0.0`
-
-這組結果直接回答了「defect 落點會不會大幅影響成功率」：
-
-- 會，而且目前仍然很明顯。
-- 即使已經加入 activity-aware 的事件抽樣與區域選擇，`case1` 在不同 seed 上的 frame recall exact 仍然落在 `0.4 ~ 1.0`。
-- 這表示位置與時間點敏感度已經比以前更可量化，但還沒有被徹底解掉。
-
-### `experiments/case1/batch_eval_v2/clean_baseline/`
-
-用途：
-
-- 驗證改良後 detector 在真實乾淨影片上的 false positive。
-
-結果：
-
-- `0 detection`
-
-結論：
-
-- 目前 clean baseline 是穩的。
-
-## B. 歷史單點實驗
-
-這些資料夾保留作為歷史比對，方便回頭看舊版 detector / injector 的單點行為。
-
-### `experiments/synthetic/flicker_smoke/`
-
-用途：
-
-- 最早期 smoke test。
-- 驗證單純 flicker 能不能被抓到。
-
-結果：
-
-- `4 / 4` 幀抓到。
-
-### `experiments/synthetic/mixed_smoke/`
-
-用途：
-
-- 驗證多種 defect 混合時的基本能力。
-
-結果：
-
-- 歷史結果是 `8 / 9` 幀抓到。
-- 這批資料是改版前留下來的對照組。
+## 目前可直接看的結果
 
 ### `experiments/case1/clean_baseline/`
 
-用途：
+這是我剛重新跑的乾淨片 baseline。
 
-- 舊版 detector 對 `case1` 的 clean baseline 測試。
+檔案：
 
-### `experiments/case1/seed2_partial_recall/`
-
-用途：
-
-- 舊版在 `case1` 上的 hard case。
+- [detect.json](experiments/case1/clean_baseline/detect.json)
+- [detect.csv](experiments/case1/clean_baseline/detect.csv)
+- [annotated.mp4](experiments/case1/clean_baseline/annotated.mp4)
 
 結果：
 
-- 舊版只有 `2 / 5` 幀抓到。
+- 輸入：`inputs/case1/case1.mp4`
+- detector threshold：`4.5`
+- `0 detection`
 
-### `experiments/case1/seed3_full_recall/`
+解讀：
 
-用途：
+- 目前這版 detector 在 `case1.mp4` 上沒有誤報。
 
-- 舊版在 `case1` 上的代表性成功案例。
+### `experiments/case1/quick_start/`
 
-結果：
+這是我剛重新建立的一組 demo 實驗，流程是：
 
-- 舊版可以抓到 `5 / 5` 幀。
-- 但 `bad_region(blank)` 當時常被歸成 `transient_artifact`。
+1. 對 `case1.mp4` 注入少量 defect
+2. 再對注入後影片跑 `detect_video_defects.py`
 
-## 你前一輪提到的 5 個問題，現在改善到哪裡
+檔案：
 
-### 1. `freeze bad_region` 很難抓
+- [injected.mp4](experiments/case1/quick_start/injected.mp4)
+- [manifest.json](experiments/case1/quick_start/manifest.json)
+- [detect.json](experiments/case1/quick_start/detect.json)
+- [detect.csv](experiments/case1/quick_start/detect.csv)
+- [annotated.mp4](experiments/case1/quick_start/annotated.mp4)
 
-已做的改善：
+這次注入結果：
 
-- injector 不再把 `freeze` 放在完全隨機區域。
-- injector 會依 frame activity 加權抽樣起始幀。
-- injector 會依活動量與紋理做區域選擇。
-- `freeze` 可使用更長的 `freeze_lookback`。
-- `freeze` 事件至少持續 2 幀。
+- 受影響幀數：`5 / 261`
+- 事件數：`3`
+- 類型：這一輪剛好都是 `noise`
 
-目前狀態：
+這次偵測結果：
 
-- 這仍然是最難的 defect。
-- 根本原因是：如果 stale block 落在低運動、低紋理區域，no-reference detector 幾乎沒有足夠訊號。
-- 所以這題是「有改善，但未完全解決」。
+- detector 抓到 `4` 幀
+- 抓到的 frame：`24, 25, 194, 195`
+- 其中 `24-25` 雖然有抓到異常，但類型被判成 `flicker`
 
-### 2. `bad_region` 的細分類不穩
+解讀：
 
-已做的改善：
+- 這個 quick start 很符合目前專案定位：
+- 異常位置與時間點有抓到一大部分
+- 但分類還不能當最終答案
 
-- detector 現在會輸出 `defect_subtype`。
-- 文件已明確區分 `blank / pixelate / freeze`。
-- README 已加入 freeze bad_region 視覺說明圖。
+### `experiments/synthetic/`
 
-目前狀態：
+這裡保留舊的 synthetic smoke test：
 
-- 分類能力仍明顯弱於偵測能力。
-- batch eval 的 `bad_region subtype accuracy exact` 目前仍是 `0.0`。
-- 也就是：
-  - anomaly 能抓到一部分
-  - 但 subtype 還不夠穩
+- `flicker_smoke/`
+- `mixed_smoke/`
 
-### 3. defect 落在的位置與時間點會大幅影響成功率嗎
+它們主要是早期驗證用，現在比較推薦優先看 `experiments/case1/`。
 
-答案：
+## 使用方式
 
-- 會。
+### 1. 第一次安裝
 
-證據：
-
-- 在 `experiments/case1/batch_eval_v2/summary.json` 裡，
-  - `frame_recall_exact` 從 `0.4` 到 `1.0`
-  - `event_recall_full_tol1` 從 `0.3333` 到 `1.0`
-
-已做的改善：
-
-- event start 不再完全均勻亂抽
-- `bad_region` 區域不再完全亂選
-- 加入 batch eval，可以量化這件事，而不是只靠 seed2 / seed3 的單點印象
-
-目前狀態：
-
-- 位置敏感度已被「量化且部分改善」
-- 但還沒被完全消除
-
-### 4. 缺 batch evaluation
-
-已完成：
-
-- 新增 [scripts/batch_evaluate_defects.py](scripts/batch_evaluate_defects.py)
-- 已實際產生 [experiments/case1/batch_eval_v2/summary.json](experiments/case1/batch_eval_v2/summary.json) 與 [summary.csv](experiments/case1/batch_eval_v2/summary.csv)
-
-這個問題目前算是已解決。
-
-### 5. detector 會把整支影片載進記憶體
-
-已完成：
-
-- detector 已改成 sliding buffer
-- 目前只保留 `2 * temporal_radius + 1` 幀
-- batch eval 與單次檢測都已經用這版在跑
-
-這個問題目前算是已解決。
-
-## 目前還沒完全解掉的核心問題
-
-1. `freeze bad_region` 在低運動區域仍然很難
-2. `bad_region subtype` 目前仍弱
-3. recall 在不同 seed 上仍有明顯波動
-4. `noise` 和 `flicker` 的細分類仍偶爾會互相混淆
-5. batch evaluation 目前是逐 seed 串行，耗時仍偏高
-
-## 執行方式
-
-安裝：
+如果你還沒有建立虛擬環境，先做一次：
 
 ```bash
 python -m venv .venv
-.venv/bin/pip install -r requirements-video.txt
+source .venv/bin/activate
+pip install -r requirements-video.txt
 ```
 
-單次注入：
+如果 `.venv` 已經存在，之後每次工作只要：
 
 ```bash
-.venv/bin/python scripts/inject_video_defects.py \
+source .venv/bin/activate
+```
+
+### 2. 最常用流程
+
+如果你要測一支乾淨影片，建議照這個順序：
+
+1. 把原始影片放進 `inputs/`
+2. 如果你要做模擬測試，先用 `inject_video_defects.py` 產生 defect 版影片
+3. 用 `detect_video_defects.py` 跑偵測
+4. 看 `detect.json`、`detect.csv`、`annotated.mp4`
+
+### 3. 直接偵測一支影片
+
+如果你已經有一支要檢查的影片，不一定要先做注入，可以直接跑 detector：
+
+```bash
+mkdir -p experiments/my_video
+
+python scripts/detect_video_defects.py \
+  --input inputs/case1/case1.mp4 \
+  --report-json experiments/my_video/detect.json \
+  --report-csv experiments/my_video/detect.csv \
+  --annotated-video experiments/my_video/annotated.mp4 \
+  --threshold-z 4.5
+```
+
+輸出會有：
+
+- `detect.json`：結構化偵測結果
+- `detect.csv`：表格版結果
+- `annotated.mp4`：帶紅框的標註影片
+
+補充：
+
+- 如果不指定 `--annotated-video`，預設會輸出 `<input>.annotated.mp4`
+- 除非你明確加 `--no-annotated`，不然 detector 會同時輸出標註影片
+
+### 4. 先注入 defect，再跑偵測
+
+這是最適合現在開發與驗證的流程。
+
+先建立輸出資料夾：
+
+```bash
+mkdir -p experiments/case1/my_trial
+```
+
+先注入 defect：
+
+```bash
+python scripts/inject_video_defects.py \
   --input inputs/case1/case1.mp4 \
   --output experiments/case1/my_trial/injected.mp4 \
   --manifest experiments/case1/my_trial/manifest.json \
@@ -445,10 +369,10 @@ python -m venv .venv
   --freeze-lookback 8
 ```
 
-單次偵測：
+再跑偵測：
 
 ```bash
-.venv/bin/python scripts/detect_video_defects.py \
+python scripts/detect_video_defects.py \
   --input experiments/case1/my_trial/injected.mp4 \
   --report-json experiments/case1/my_trial/detect.json \
   --report-csv experiments/case1/my_trial/detect.csv \
@@ -456,15 +380,18 @@ python -m venv .venv
   --threshold-z 4.5
 ```
 
-補充：
+這樣你就可以直接對照：
 
-- 如果不指定 `--annotated-video`，預設會輸出 `<input>.annotated.mp4`
-- 除非你明確使用 `--no-annotated`，不然 detector 會同時產生標註影片
+- `manifest.json`：你注入了哪些 defect
+- `detect.json`：detector 實際抓到了什麼
+- `annotated.mp4`：肉眼看 detector 標的位置對不對
 
-batch evaluation：
+### 5. 批次評估
+
+如果你要看多個 seed 的整體表現，用 batch evaluator：
 
 ```bash
-.venv/bin/python scripts/batch_evaluate_defects.py \
+python scripts/batch_evaluate_defects.py \
   --input inputs/case1/case1.mp4 \
   --output-dir experiments/case1/batch_eval_v2 \
   --seed-start 1 \
@@ -474,11 +401,26 @@ batch evaluation：
   --threshold-z 4.5
 ```
 
-產生 README 圖片：
+這會自動完成：
+
+1. 注入 defect
+2. 跑 detector
+3. 計算 recall / precision
+4. 產生 `summary.json` 和 `summary.csv`
+
+### 6. 重新產生 README 圖片
 
 ```bash
-.venv/bin/python scripts/generate_doc_images.py
+python scripts/generate_doc_images.py
 ```
+
+## 目前還沒完全解掉的核心問題
+
+1. `freeze bad_region` 在低運動區域仍然很難
+2. `bad_region subtype` 目前仍弱
+3. recall 仍會受 defect 落點影響
+4. `noise` 和 `flicker` 的細分類仍偶爾會互相混淆
+5. batch evaluation 目前是逐 seed 串行，耗時仍偏高
 
 ## git 與版控
 

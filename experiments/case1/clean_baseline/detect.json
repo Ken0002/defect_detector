@@ -1,0 +1,14 @@
+{
+  "input_video": "inputs/case1/case1.mp4",
+  "fps": 24.018792100869366,
+  "width": 1920,
+  "height": 1080,
+  "num_detections": 0,
+  "settings": {
+    "temporal_radius": 2,
+    "patch_size": 32,
+    "threshold_z": 4.5,
+    "streaming_buffer_size": 5
+  },
+  "detections": []
+}

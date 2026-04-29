@@ -1,0 +1,71 @@
+{
+  "input_video": "experiments/case1/quick_start/injected.mp4",
+  "fps": 24.019,
+  "width": 1920,
+  "height": 1080,
+  "num_detections": 4,
+  "settings": {
+    "temporal_radius": 2,
+    "patch_size": 32,
+    "threshold_z": 4.5,
+    "streaming_buffer_size": 5
+  },
+  "detections": [
+    {
+      "frame_idx": 24,
+      "time_sec": 0.9992,
+      "defect_type": "flicker",
+      "defect_subtype": null,
+      "score": 25.2,
+      "confidence": 0.9963,
+      "bbox": [
+        732,
+        668,
+        136,
+        128
+      ]
+    },
+    {
+      "frame_idx": 25,
+      "time_sec": 1.0408,
+      "defect_type": "flicker",
+      "defect_subtype": null,
+      "score": 25.2,
+      "confidence": 0.9963,
+      "bbox": [
+        1024,
+        668,
+        136,
+        128
+      ]
+    },
+    {
+      "frame_idx": 194,
+      "time_sec": 8.0769,
+      "defect_type": "noise",
+      "defect_subtype": null,
+      "score": 19.8216,
+      "confidence": 0.9878,
+      "bbox": [
+        952,
+        400,
+        968,
+        160
+      ]
+    },
+    {
+      "frame_idx": 195,
+      "time_sec": 8.1186,
+      "defect_type": "noise",
+      "defect_subtype": null,
+      "score": 19.9151,
+      "confidence": 0.988,
+      "bbox": [
+        400,
+        388,
+        1520,
+        176
+      ]
+    }
+  ]
+}
